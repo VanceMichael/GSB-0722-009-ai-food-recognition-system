@@ -316,6 +316,7 @@ const clearImage = () => {
   previewImage.value = null
   selectedFile.value = null
   recognitionResult.value = null
+  historyId.value = null
   if (fileInput.value) {
     fileInput.value.value = ''
   }
@@ -330,6 +331,7 @@ const recognizeFood = async () => {
   try {
     const result = await foodApi.recognize(selectedFile.value)
     recognitionResult.value = result
+    historyId.value = result.history_id
   } catch (error) {
     console.error('Recognition error:', error)
     alert('识别失败，请重试')
@@ -357,20 +359,16 @@ const closeCorrectionModal = () => {
 }
 
 const submitCorrection = async () => {
-  if (!correctionForm.value.corrected_name) return
+  if (!correctionForm.value.corrected_name || !historyId.value) return
 
   isSubmitting.value = true
   try {
-    const historyList = await foodApi.getHistory(0, 1)
-    if (historyList.length > 0) {
-      const latestHistory = historyList[0]
-      await foodApi.correctRecognition({
-        history_id: latestHistory.id,
-        ...correctionForm.value
-      })
-      alert('纠正已提交，感谢您的反馈！')
-      closeCorrectionModal()
-    }
+    await foodApi.correctRecognition({
+      history_id: historyId.value,
+      ...correctionForm.value
+    })
+    alert('纠正已提交，感谢您的反馈！')
+    closeCorrectionModal()
   } catch (error) {
     console.error('Correction error:', error)
     alert('提交失败，请重试')
