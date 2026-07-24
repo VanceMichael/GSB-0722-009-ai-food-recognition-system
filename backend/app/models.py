@@ -22,9 +22,15 @@ class RecognitionHistory(Base):
     confidence = Column(Float, default=1.0)
     is_corrected = Column(Boolean, default=False)
     original_prediction = Column(String(100))
+    original_food_name = Column(String(100))
+    original_confidence = Column(Float)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
-    corrections = relationship("UserCorrection", back_populates="history")
+    corrections = relationship(
+        "UserCorrection",
+        back_populates="history",
+        order_by="UserCorrection.created_at.asc()"
+    )
 
 
 class UserCorrection(Base):

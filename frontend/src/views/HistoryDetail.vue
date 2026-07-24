@@ -22,13 +22,30 @@
         </button>
         <h1 class="page-title">识别详情</h1>
         <div class="header-actions">
-          <span v-if="historyDetail.is_corrected" class="corrected-badge">
-            已纠正
+          <span v-if="historyDetail.is_corrected && historyDetail.correction_count > 0" class="corrected-badge">
+            已纠正 {{ historyDetail.correction_count }} 次
           </span>
         </div>
       </div>
 
       <div class="detail-card">
+        <div v-if="historyDetail.is_corrected" class="original-prediction-section">
+          <h3 class="section-title">
+            <span class="section-icon">🤖</span>
+            AI 原始识别
+          </h3>
+          <div class="original-prediction-content">
+            <div class="original-food-name">
+              <span class="original-label">菜品名称：</span>
+              <span class="original-value">{{ historyDetail.original_food_name }}</span>
+            </div>
+            <div class="original-confidence">
+              <span class="original-label">原始置信度：</span>
+              <span class="confidence-value">{{ formatConfidence(historyDetail.original_confidence) }}</span>
+            </div>
+          </div>
+        </div>
+
         <div class="food-header">
           <div class="food-info">
             <h2 class="food-name">{{ historyDetail.food_name }}</h2>
@@ -36,8 +53,11 @@
               <span v-if="historyDetail.cuisine" class="tag tag-primary">
                 {{ historyDetail.cuisine }}
               </span>
-              <span class="confidence-text">
+              <span v-if="!historyDetail.is_corrected" class="confidence-text">
                 置信度: {{ formatConfidence(historyDetail.confidence) }}
+              </span>
+              <span v-else class="confidence-text corrected-confidence">
+                已由用户纠正
               </span>
             </div>
           </div>
@@ -124,6 +144,52 @@
             识别时间
           </h3>
           <p class="section-content time-text">{{ formatTime(historyDetail.created_at) }}</p>
+        </div>
+
+        <div v-if="historyDetail.corrections && historyDetail.corrections.length > 0" class="detail-section correction-history-section">
+          <h3 class="section-title">
+            <span class="section-icon">📝</span>
+            纠正记录（共 {{ historyDetail.correction_count }} 次）
+          </h3>
+          <div v-if="historyDetail.last_correction" class="last-correction-banner">
+            <div class="last-correction-label">最后一次纠正</div>
+            <div class="last-correction-info">
+              <span class="correction-arrow">
+                {{ historyDetail.last_correction.previous_name }}
+                →
+                {{ historyDetail.last_correction.corrected_name }}
+              </span>
+              <span class="correction-time">{{ formatTime(historyDetail.last_correction.created_at) }}</span>
+            </div>
+          </div>
+          <div class="correction-timeline">
+            <div
+              v-for="(corr, index) in historyDetail.corrections"
+              :key="corr.id"
+              class="correction-item"
+            >
+              <div class="correction-marker">
+                <span class="marker-number">{{ index + 1 }}</span>
+              </div>
+              <div class="correction-content">
+                <div class="correction-names">
+                  <span class="correction-from">{{ corr.previous_name }}</span>
+                  <span class="correction-arrow-icon">→</span>
+                  <span class="correction-to">{{ corr.corrected_name }}</span>
+                </div>
+                <div v-if="corr.corrected_cuisine" class="correction-detail">
+                  菜系：{{ corr.corrected_cuisine }}
+                </div>
+                <div v-if="corr.corrected_ingredients" class="correction-detail">
+                  食材：{{ corr.corrected_ingredients }}
+                </div>
+                <div v-if="corr.feedback" class="correction-feedback">
+                  "{{ corr.feedback }}"
+                </div>
+                <div class="correction-time">{{ formatTime(corr.created_at) }}</div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -404,6 +470,183 @@ onMounted(() => {
   color: white;
   border-radius: 20px;
   font-weight: 500;
+}
+
+.original-prediction-section {
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.08), rgba(118, 75, 162, 0.08));
+  border: 1px solid rgba(102, 126, 234, 0.2);
+  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  margin-bottom: 16px;
+
+  .section-title {
+    color: #667eea;
+    margin-bottom: 12px;
+  }
+}
+
+.original-prediction-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.original-food-name,
+.original-confidence {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.original-label {
+  color: var(--text-light);
+  font-weight: 500;
+  min-width: 80px;
+}
+
+.original-value {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.original-confidence .confidence-value {
+  color: #667eea;
+  font-weight: 700;
+}
+
+.corrected-confidence {
+  color: var(--danger-color) !important;
+}
+
+.correction-history-section {
+  border-left: 3px solid var(--danger-color);
+}
+
+.last-correction-banner {
+  background: rgba(239, 71, 111, 0.06);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  margin-bottom: 20px;
+}
+
+.last-correction-label {
+  font-size: 12px;
+  color: var(--danger-color);
+  font-weight: 600;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.last-correction-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.last-correction-info .correction-arrow {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.last-correction-info .correction-time {
+  font-size: 12px;
+  color: var(--text-light);
+}
+
+.correction-timeline {
+  position: relative;
+  padding-left: 8px;
+}
+
+.correction-item {
+  display: flex;
+  gap: 16px;
+  position: relative;
+  padding-bottom: 20px;
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 15px;
+    top: 36px;
+    bottom: 0;
+    width: 2px;
+    background: var(--border-color);
+  }
+}
+
+.correction-marker {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--danger-color), #ff6b8a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.correction-content {
+  flex: 1;
+  padding-top: 4px;
+}
+
+.correction-names {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.correction-from {
+  color: var(--text-light);
+  text-decoration: line-through;
+  font-weight: 500;
+}
+
+.correction-arrow-icon {
+  color: var(--danger-color);
+  font-weight: 700;
+}
+
+.correction-to {
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.correction-detail {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.correction-feedback {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-style: italic;
+  background: var(--bg-secondary);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 6px;
+}
+
+.correction-time {
+  font-size: 12px;
+  color: var(--text-light);
 }
 
 .detail-card {

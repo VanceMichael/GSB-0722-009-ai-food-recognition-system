@@ -15,6 +15,7 @@ from app.schemas import (
     HistoryResponse,
     CorrectionRequest,
     CorrectionResponse,
+    CorrectionRecord,
     FoodDetail
 )
 from app.utils.food_recognizer import food_recognizer, get_food_info, get_all_foods
@@ -24,6 +25,18 @@ router = APIRouter()
 UPLOAD_DIR = os.getenv("UPLOAD_DIR", "/app/uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(os.path.join(UPLOAD_DIR, "images"), exist_ok=True)
+
+
+def _build_correction_record(corr: UserCorrection) -> CorrectionRecord:
+    return CorrectionRecord(
+        id=corr.id,
+        previous_name=corr.original_name or "",
+        corrected_name=corr.corrected_name or "",
+        corrected_cuisine=corr.corrected_cuisine,
+        corrected_ingredients=corr.corrected_ingredients,
+        feedback=corr.feedback,
+        created_at=corr.created_at,
+    )
 
 
 @router.post("/recognize", response_model=RecognitionResult)
@@ -58,6 +71,8 @@ async def recognize_food(
                 "similar_foods": []
             }
 
+        resolved_name = food_info.get("name", food_name)
+
         file_ext = os.path.splitext(file.filename)[1] or ".jpg"
         image_filename = f"{uuid.uuid4()}{file_ext}"
         image_path = os.path.join(UPLOAD_DIR, "images", image_filename)
@@ -65,7 +80,7 @@ async def recognize_food(
 
         history = RecognitionHistory(
             image_path=image_path,
-            food_name=food_info.get("name", food_name),
+            food_name=resolved_name,
             cuisine=food_info.get("cuisine"),
             ingredients=food_info.get("ingredients"),
             calories=food_info.get("calories", 0),
@@ -75,7 +90,9 @@ async def recognize_food(
             fiber=food_info.get("fiber", 0),
             sodium=food_info.get("sodium", 0),
             recipe=food_info.get("recipe"),
-            confidence=confidence
+            confidence=confidence,
+            original_food_name=resolved_name,
+            original_confidence=confidence,
         )
         db.add(history)
         db.commit()
@@ -91,7 +108,8 @@ async def recognize_food(
         ]
 
         return RecognitionResult(
-            food_name=food_info.get("name", food_name),
+            history_id=history.id,
+            food_name=resolved_name,
             cuisine=food_info.get("cuisine"),
             ingredients=food_info.get("ingredients"),
             nutrition=NutritionInfo(
@@ -121,7 +139,30 @@ async def get_history(
     histories = db.query(RecognitionHistory).order_by(
         RecognitionHistory.created_at.desc()
     ).offset(skip).limit(limit).all()
-    return histories
+
+    result: List[HistoryResponse] = []
+    for h in histories:
+        correction_count = len(h.corrections)
+        last_corrected_at = None
+        if correction_count > 0:
+            last_corr = h.corrections[-1]
+            last_corrected_at = last_corr.created_at
+
+        result.append(HistoryResponse(
+            id=h.id,
+            food_name=h.food_name,
+            cuisine=h.cuisine,
+            ingredients=h.ingredients,
+            calories=h.calories,
+            confidence=h.confidence,
+            is_corrected=h.is_corrected,
+            original_food_name=h.original_food_name or h.food_name,
+            original_confidence=h.original_confidence if h.original_confidence is not None else h.confidence,
+            correction_count=correction_count,
+            last_corrected_at=last_corrected_at,
+            created_at=h.created_at,
+        ))
+    return result
 
 
 @router.get("/history/{history_id}", response_model=FoodDetail)
@@ -134,7 +175,34 @@ async def get_history_detail(
     ).first()
     if not history:
         raise HTTPException(status_code=404, detail="History not found")
-    return history
+
+    correction_records = [_build_correction_record(c) for c in history.corrections]
+    correction_count = len(correction_records)
+    last_corrected_at = correction_records[-1].created_at if correction_records else None
+    last_correction = correction_records[-1] if correction_records else None
+
+    return FoodDetail(
+        id=history.id,
+        food_name=history.food_name,
+        cuisine=history.cuisine,
+        ingredients=history.ingredients,
+        calories=history.calories,
+        protein=history.protein,
+        carbs=history.carbs,
+        fat=history.fat,
+        fiber=history.fiber,
+        sodium=history.sodium,
+        recipe=history.recipe,
+        confidence=history.confidence,
+        is_corrected=history.is_corrected,
+        original_food_name=history.original_food_name or history.food_name,
+        original_confidence=history.original_confidence if history.original_confidence is not None else history.confidence,
+        correction_count=correction_count,
+        last_corrected_at=last_corrected_at,
+        last_correction=last_correction,
+        corrections=correction_records,
+        created_at=history.created_at,
+    )
 
 
 @router.get("/images/{filename}")
@@ -157,11 +225,16 @@ async def correct_recognition(
     if not history:
         raise HTTPException(status_code=404, detail="History not found")
 
-    original_name = history.food_name
+    previous_name = history.food_name
+
+    if history.original_food_name is None:
+        history.original_food_name = history.original_prediction or previous_name
+    if history.original_confidence is None:
+        history.original_confidence = history.confidence
 
     user_correction = UserCorrection(
         history_id=correction.history_id,
-        original_name=original_name,
+        original_name=previous_name,
         corrected_name=correction.corrected_name,
         corrected_cuisine=correction.corrected_cuisine,
         corrected_ingredients=correction.corrected_ingredients,
@@ -170,7 +243,6 @@ async def correct_recognition(
     db.add(user_correction)
 
     history.is_corrected = True
-    history.original_prediction = original_name
     if correction.corrected_name:
         history.food_name = correction.corrected_name
     if correction.corrected_cuisine:
@@ -181,10 +253,19 @@ async def correct_recognition(
     db.commit()
     db.refresh(user_correction)
 
+    correction_count = db.query(UserCorrection).filter(
+        UserCorrection.history_id == correction.history_id
+    ).count()
+
     return CorrectionResponse(
         id=user_correction.id,
-        original_name=original_name,
-        corrected_name=correction.corrected_name or original_name,
+        history_id=correction.history_id,
+        previous_name=previous_name,
+        corrected_name=correction.corrected_name or previous_name,
+        corrected_cuisine=correction.corrected_cuisine,
+        corrected_ingredients=correction.corrected_ingredients,
+        feedback=correction.feedback,
+        correction_count=correction_count,
         created_at=user_correction.created_at
     )
 

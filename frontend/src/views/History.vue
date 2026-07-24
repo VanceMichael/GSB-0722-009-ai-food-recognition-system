@@ -35,9 +35,13 @@
           <div class="history-info">
             <div class="history-name-row">
               <h3 class="history-name">{{ item.food_name }}</h3>
-              <span v-if="item.is_corrected" class="corrected-badge">
-                已纠正
+              <span v-if="item.is_corrected && item.correction_count > 0" class="corrected-badge">
+                已纠正 {{ item.correction_count }} 次
               </span>
+            </div>
+            <div v-if="item.is_corrected && item.original_food_name && item.original_food_name !== item.food_name" class="history-original">
+              <span class="original-label">原始识别：</span>
+              <span class="original-name">{{ item.original_food_name }}</span>
             </div>
             <div class="history-meta">
               <span v-if="item.cuisine" class="meta-item cuisine">
@@ -329,6 +333,25 @@ onMounted(() => {
   color: var(--danger-color);
   border-radius: 12px;
   font-weight: 500;
+}
+
+.history-original {
+  font-size: 12px;
+  color: var(--text-light);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  .original-label {
+    opacity: 0.8;
+  }
+
+  .original-name {
+    text-decoration: line-through;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
 }
 
 .history-meta {
