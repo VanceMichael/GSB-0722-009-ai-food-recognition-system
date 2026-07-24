@@ -23,7 +23,7 @@
         <h1 class="page-title">识别详情</h1>
         <div class="header-actions">
           <span v-if="historyDetail.is_corrected" class="corrected-badge">
-            已纠正
+            已纠正 · {{ historyDetail.correction_count }} 次
           </span>
         </div>
       </div>
@@ -124,6 +124,67 @@
             识别时间
           </h3>
           <p class="section-content time-text">{{ formatTime(historyDetail.created_at) }}</p>
+        </div>
+
+        <div class="detail-section correction-trace-section">
+          <h3 class="section-title">
+            <span class="section-icon">🔍</span>
+            识别与纠正追溯
+          </h3>
+          <div class="trace-summary">
+            <div class="trace-summary-item">
+              <span class="trace-label">模型原始识别</span>
+              <span class="trace-value">
+                {{ historyDetail.original_prediction || historyDetail.food_name }}
+                <span class="trace-confidence">
+                  （置信度 {{ formatConfidence(historyDetail.original_confidence ?? historyDetail.confidence) }}）
+                </span>
+              </span>
+            </div>
+            <div class="trace-summary-item">
+              <span class="trace-label">累计纠正次数</span>
+              <span class="trace-value">{{ historyDetail.correction_count }} 次</span>
+            </div>
+            <div v-if="historyDetail.last_correction" class="trace-summary-item">
+              <span class="trace-label">最后一次纠正</span>
+              <span class="trace-value">
+                {{ historyDetail.last_correction.original_name }}
+                →
+                {{ historyDetail.last_correction.corrected_name || '（未改名）' }}
+                <span class="trace-time">
+                  · {{ formatTime(historyDetail.last_correction.created_at) }}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <div v-if="historyDetail.corrections.length" class="trace-timeline">
+            <div
+              v-for="(record, index) in historyDetail.corrections"
+              :key="record.id"
+              class="trace-item"
+            >
+              <div class="trace-item-index">#{{ index + 1 }}</div>
+              <div class="trace-item-body">
+                <div class="trace-item-main">
+                  {{ record.original_name }}
+                  →
+                  {{ record.corrected_name || '（未改名）' }}
+                </div>
+                <div v-if="record.corrected_cuisine" class="trace-item-extra">
+                  菜系：{{ record.corrected_cuisine }}
+                </div>
+                <div v-if="record.corrected_ingredients" class="trace-item-extra">
+                  食材：{{ record.corrected_ingredients }}
+                </div>
+                <div v-if="record.feedback" class="trace-item-extra">
+                  反馈：{{ record.feedback }}
+                </div>
+                <div class="trace-item-time">{{ formatTime(record.created_at) }}</div>
+              </div>
+            </div>
+          </div>
+          <p v-else class="section-content trace-empty">该记录尚未被纠正过。</p>
         </div>
       </div>
 
@@ -474,6 +535,89 @@ onMounted(() => {
 
 .time-text {
   font-style: italic;
+  color: var(--text-light);
+}
+
+.trace-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.trace-summary-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.trace-label {
+  min-width: 96px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-light);
+}
+
+.trace-value {
+  font-size: 14px;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.trace-confidence,
+.trace-time {
+  font-size: 12px;
+  color: var(--text-light);
+  font-weight: 400;
+}
+
+.trace-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px dashed var(--border-color);
+  padding-top: 16px;
+}
+
+.trace-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.trace-item-index {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary-color);
+  padding-top: 2px;
+}
+
+.trace-item-body {
+  flex: 1;
+}
+
+.trace-item-main {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.trace-item-extra {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.trace-item-time {
+  font-size: 12px;
+  color: var(--text-light);
+  margin-top: 4px;
+}
+
+.trace-empty {
   color: var(--text-light);
 }
 

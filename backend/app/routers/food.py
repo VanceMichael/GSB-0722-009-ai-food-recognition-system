@@ -75,7 +75,9 @@ async def recognize_food(
             fiber=food_info.get("fiber", 0),
             sodium=food_info.get("sodium", 0),
             recipe=food_info.get("recipe"),
-            confidence=confidence
+            confidence=confidence,
+            original_prediction=food_info.get("name", food_name),
+            original_confidence=confidence
         )
         db.add(history)
         db.commit()
@@ -91,6 +93,7 @@ async def recognize_food(
         ]
 
         return RecognitionResult(
+            history_id=history.id,
             food_name=food_info.get("name", food_name),
             cuisine=food_info.get("cuisine"),
             ingredients=food_info.get("ingredients"),
@@ -134,7 +137,45 @@ async def get_history_detail(
     ).first()
     if not history:
         raise HTTPException(status_code=404, detail="History not found")
-    return history
+
+    # corrections 关系已按发生时间排序，后端在此组装纠正状态，前端无需自行推断。
+    corrections = list(history.corrections)
+
+    # 升级前的旧记录可能把“第一次纠正后的菜名”误存进 original_prediction，
+    # 且 original_confidence 为空。最早一条纠正的 original_name 一定是模型最初的
+    # 预测；confidence 在纠正流程中从不改动，仍是最初的置信度，据此回填。
+    original_prediction = history.original_prediction
+    if corrections:
+        original_prediction = corrections[0].original_name
+    if original_prediction is None:
+        original_prediction = history.food_name
+    original_confidence = (
+        history.original_confidence
+        if history.original_confidence is not None
+        else history.confidence
+    )
+
+    return FoodDetail(
+        id=history.id,
+        food_name=history.food_name,
+        cuisine=history.cuisine,
+        ingredients=history.ingredients,
+        calories=history.calories,
+        confidence=history.confidence,
+        is_corrected=history.is_corrected,
+        created_at=history.created_at,
+        protein=history.protein,
+        carbs=history.carbs,
+        fat=history.fat,
+        fiber=history.fiber,
+        sodium=history.sodium,
+        recipe=history.recipe,
+        original_prediction=original_prediction,
+        original_confidence=original_confidence,
+        correction_count=len(corrections),
+        last_correction=corrections[-1] if corrections else None,
+        corrections=corrections
+    )
 
 
 @router.get("/images/{filename}")
@@ -157,11 +198,12 @@ async def correct_recognition(
     if not history:
         raise HTTPException(status_code=404, detail="History not found")
 
-    original_name = history.food_name
+    # 记录本次纠正前的展示名称，作为这条纠正记录的“原始值”，用于逐次追溯。
+    name_before_correction = history.food_name
 
     user_correction = UserCorrection(
         history_id=correction.history_id,
-        original_name=original_name,
+        original_name=name_before_correction,
         corrected_name=correction.corrected_name,
         corrected_cuisine=correction.corrected_cuisine,
         corrected_ingredients=correction.corrected_ingredients,
@@ -170,7 +212,12 @@ async def correct_recognition(
     db.add(user_correction)
 
     history.is_corrected = True
-    history.original_prediction = original_name
+    # original_prediction / original_confidence 只在识别时写入，纠正过程中绝不覆盖，
+    # 以保证始终能看到模型最初识别成了什么。为兼容历史数据，仅在缺失时回填一次。
+    if history.original_prediction is None:
+        history.original_prediction = name_before_correction
+    if history.original_confidence is None:
+        history.original_confidence = history.confidence
     if correction.corrected_name:
         history.food_name = correction.corrected_name
     if correction.corrected_cuisine:
@@ -183,8 +230,8 @@ async def correct_recognition(
 
     return CorrectionResponse(
         id=user_correction.id,
-        original_name=original_name,
-        corrected_name=correction.corrected_name or original_name,
+        original_name=name_before_correction,
+        corrected_name=correction.corrected_name or name_before_correction,
         created_at=user_correction.created_at
     )
 
