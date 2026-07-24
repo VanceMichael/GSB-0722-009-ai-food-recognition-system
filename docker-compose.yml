@@ -1,0 +1,68 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: food-recognition-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - TZ=Asia/Shanghai
+      - DATABASE_URL=sqlite+aiosqlite:///./data/food_recognition.db
+      - UPLOAD_DIR=/app/uploads
+      - HF_HOME=/app/.cache/huggingface
+      - TRANSFORMERS_CACHE=/app/.cache/huggingface/hub
+    volumes:
+      - backend_data:/app/data
+      - backend_uploads:/app/uploads
+      - backend_cache:/app/.cache/huggingface
+    networks:
+      - food-recognition-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: food-recognition-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      - TZ=Asia/Shanghai
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - food-recognition-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  backend_data:
+    driver: local
+    name: food_recognition_backend_data
+  backend_uploads:
+    driver: local
+    name: food_recognition_backend_uploads
+  backend_cache:
+    driver: local
+    name: food_recognition_backend_cache
+
+networks:
+  food-recognition-network:
+    driver: bridge
+    name: food-recognition-network
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
