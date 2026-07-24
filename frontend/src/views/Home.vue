@@ -276,6 +276,7 @@ const recognitionResult = ref(null)
 const showCorrectionModal = ref(false)
 const isSubmitting = ref(false)
 const historyId = ref(null)
+let recognizeToken = 0
 
 const correctionForm = ref({
   corrected_name: '',
@@ -305,6 +306,9 @@ const handleDrop = (event) => {
 
 const processFile = (file) => {
   selectedFile.value = file
+  recognitionResult.value = null
+  historyId.value = null
+  recognizeToken += 1
   const reader = new FileReader()
   reader.onload = (e) => {
     previewImage.value = e.target.result
@@ -316,6 +320,8 @@ const clearImage = () => {
   previewImage.value = null
   selectedFile.value = null
   recognitionResult.value = null
+  historyId.value = null
+  recognizeToken += 1
   if (fileInput.value) {
     fileInput.value.value = ''
   }
@@ -326,15 +332,30 @@ const recognizeFood = async () => {
 
   isRecognizing.value = true
   recognitionResult.value = null
+  historyId.value = null
+  const token = ++recognizeToken
 
   try {
     const result = await foodApi.recognize(selectedFile.value)
-    recognitionResult.value = result
+    if (token !== recognizeToken) {
+      return
+    }
+    if (result && typeof result.history_id === 'number') {
+      historyId.value = result.history_id
+      recognitionResult.value = result
+    } else {
+      throw new Error('识别响应缺少 history_id，无法关联本次纠正')
+    }
   } catch (error) {
+    if (token !== recognizeToken) {
+      return
+    }
     console.error('Recognition error:', error)
     alert('识别失败，请重试')
   } finally {
-    isRecognizing.value = false
+    if (token === recognizeToken) {
+      isRecognizing.value = false
+    }
   }
 }
 
@@ -343,6 +364,10 @@ const formatConfidence = (value) => {
 }
 
 const openCorrectionModal = () => {
+  if (!historyId.value) {
+    alert('当前没有可纠正的识别记录，请先完成一次识别。')
+    return
+  }
   correctionForm.value = {
     corrected_name: '',
     corrected_cuisine: '',
@@ -358,19 +383,20 @@ const closeCorrectionModal = () => {
 
 const submitCorrection = async () => {
   if (!correctionForm.value.corrected_name) return
+  if (!historyId.value || !recognitionResult.value) {
+    alert('当前识别记录已失效，请重新识别后再纠正。')
+    closeCorrectionModal()
+    return
+  }
 
   isSubmitting.value = true
   try {
-    const historyList = await foodApi.getHistory(0, 1)
-    if (historyList.length > 0) {
-      const latestHistory = historyList[0]
-      await foodApi.correctRecognition({
-        history_id: latestHistory.id,
-        ...correctionForm.value
-      })
-      alert('纠正已提交，感谢您的反馈！')
-      closeCorrectionModal()
-    }
+    await foodApi.correctRecognition({
+      history_id: historyId.value,
+      ...correctionForm.value
+    })
+    alert('纠正已提交，感谢您的反馈！')
+    closeCorrectionModal()
   } catch (error) {
     console.error('Correction error:', error)
     alert('提交失败，请重试')

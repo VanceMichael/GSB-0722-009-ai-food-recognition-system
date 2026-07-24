@@ -36,7 +36,17 @@
             <div class="history-name-row">
               <h3 class="history-name">{{ item.food_name }}</h3>
               <span v-if="item.is_corrected" class="corrected-badge">
-                已纠正
+                已纠正 · {{ item.correction_count }}次
+              </span>
+            </div>
+            <div v-if="item.is_corrected" class="history-correction">
+              <span class="correction-meta">
+                <span class="meta-icon">↩️</span>
+                原始识别：{{ item.original_food_name }}
+              </span>
+              <span v-if="item.last_corrected_name" class="correction-meta">
+                <span class="meta-icon">✏️</span>
+                最近纠正为：{{ item.last_corrected_name }}
               </span>
             </div>
             <div class="history-meta">
@@ -329,6 +339,25 @@ onMounted(() => {
   color: var(--danger-color);
   border-radius: 12px;
   font-weight: 500;
+}
+
+.history-correction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.correction-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-light);
+
+  .meta-icon {
+    font-size: 13px;
+  }
 }
 
 .history-meta {
