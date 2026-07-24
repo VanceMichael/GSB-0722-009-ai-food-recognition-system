@@ -23,7 +23,7 @@
         <h1 class="page-title">识别详情</h1>
         <div class="header-actions">
           <span v-if="historyDetail.is_corrected" class="corrected-badge">
-            已纠正
+            已纠正 · {{ historyDetail.correction_count }}次
           </span>
         </div>
       </div>
@@ -37,8 +37,23 @@
                 {{ historyDetail.cuisine }}
               </span>
               <span class="confidence-text">
-                置信度: {{ formatConfidence(historyDetail.confidence) }}
+                {{ historyDetail.is_corrected ? '模型原始置信度' : '置信度' }}: {{ formatConfidence(historyDetail.confidence) }}
               </span>
+            </div>
+            <div v-if="historyDetail.is_corrected" class="correction-summary">
+              <div class="correction-summary-line">
+                <span class="summary-label">原始识别：</span>
+                <span class="summary-value">{{ historyDetail.original_food_name }}</span>
+              </div>
+              <div v-if="historyDetail.last_correction" class="correction-summary-line">
+                <span class="summary-label">最近纠正：</span>
+                <span class="summary-value">{{ historyDetail.last_correction.corrected_name }}</span>
+                <span class="summary-time">· {{ formatTime(historyDetail.last_corrected_at) }}</span>
+              </div>
+              <div class="correction-summary-line">
+                <span class="summary-label">累计纠正：</span>
+                <span class="summary-value">{{ historyDetail.correction_count }} 次</span>
+              </div>
             </div>
           </div>
         </div>
@@ -116,6 +131,49 @@
           <div class="recipe-content">
             <pre class="recipe-text">{{ historyDetail.recipe }}</pre>
           </div>
+        </div>
+
+        <div v-if="historyDetail.is_corrected && historyDetail.corrections && historyDetail.corrections.length" class="detail-section corrections-section">
+          <h3 class="section-title">
+            <span class="section-icon">🧾</span>
+            纠正记录（共 {{ historyDetail.correction_count }} 次）
+          </h3>
+          <ol class="correction-timeline">
+            <li
+              v-for="(correction, index) in historyDetail.corrections"
+              :key="correction.id"
+              class="correction-item"
+              :class="{ 'is-last': index === historyDetail.corrections.length - 1 }"
+            >
+              <div class="correction-item-head">
+                <span class="correction-index">第 {{ index + 1 }} 次</span>
+                <span v-if="index === historyDetail.corrections.length - 1" class="correction-latest">最近一次</span>
+                <span class="correction-time">{{ formatTime(correction.created_at) }}</span>
+              </div>
+              <div class="correction-diff">
+                <div class="diff-row">
+                  <span class="diff-label">菜品：</span>
+                  <span class="diff-from">{{ correction.previous_name }}</span>
+                  <span class="diff-arrow">→</span>
+                  <span class="diff-to">{{ correction.corrected_name }}</span>
+                </div>
+                <div v-if="correction.corrected_cuisine" class="diff-row">
+                  <span class="diff-label">菜系：</span>
+                  <span class="diff-from">{{ correction.previous_cuisine || '（未填）' }}</span>
+                  <span class="diff-arrow">→</span>
+                  <span class="diff-to">{{ correction.corrected_cuisine }}</span>
+                </div>
+                <div v-if="correction.corrected_ingredients" class="diff-row">
+                  <span class="diff-label">食材：</span>
+                  <span class="diff-to">{{ correction.corrected_ingredients }}</span>
+                </div>
+                <div v-if="correction.feedback" class="diff-row feedback-row">
+                  <span class="diff-label">反馈：</span>
+                  <span class="diff-to">{{ correction.feedback }}</span>
+                </div>
+              </div>
+            </li>
+          </ol>
         </div>
 
         <div class="detail-section">
@@ -438,6 +496,132 @@ onMounted(() => {
   font-size: 14px;
   color: var(--success-color);
   font-weight: 500;
+}
+
+.correction-summary {
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: rgba(239, 71, 111, 0.06);
+  border-left: 3px solid var(--danger-color);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.correction-summary-line {
+  font-size: 13px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.summary-label {
+  color: var(--text-light);
+  font-weight: 500;
+}
+
+.summary-value {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.summary-time {
+  color: var(--text-light);
+  font-size: 12px;
+}
+
+.corrections-section {
+  padding: 24px;
+}
+
+.correction-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.correction-item {
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  border: 1px solid var(--border-color);
+}
+
+.correction-item.is-last {
+  border-color: var(--danger-color);
+  background: rgba(239, 71, 111, 0.06);
+}
+
+.correction-item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--text-light);
+}
+
+.correction-index {
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+.correction-latest {
+  padding: 2px 8px;
+  background: rgba(239, 71, 111, 0.12);
+  color: var(--danger-color);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.correction-time {
+  margin-left: auto;
+}
+
+.correction-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.diff-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.diff-label {
+  color: var(--text-light);
+  min-width: 44px;
+}
+
+.diff-from {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.diff-arrow {
+  color: var(--primary-color);
+  font-weight: 700;
+}
+
+.diff-to {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.feedback-row .diff-to {
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-style: italic;
 }
 
 .detail-section {
