@@ -21,10 +21,16 @@ class RecognitionHistory(Base):
     recipe = Column(Text)
     confidence = Column(Float, default=1.0)
     is_corrected = Column(Boolean, default=False)
+    # 原始预测与原始置信度：识别时写入一次，之后任何纠正都不再改动，保证可追溯。
     original_prediction = Column(String(100))
+    original_confidence = Column(Float)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
-    corrections = relationship("UserCorrection", back_populates="history")
+    corrections = relationship(
+        "UserCorrection",
+        back_populates="history",
+        order_by="UserCorrection.created_at, UserCorrection.id",
+    )
 
 
 class UserCorrection(Base):
